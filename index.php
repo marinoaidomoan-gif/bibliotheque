@@ -72,6 +72,9 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
 
             <!-- Actions à droite -->
             <div class="lien-con">
+                <!-- Mène à la section "Comment emprunter en 3 étapes" -->
+                <a href="#emprunter" class="nav-link" data-i18n="nav.how">Emprunter</a>
+                <!-- Mène à la section "Catalogue" -->
                 <a href="#catalogue" class="nav-link" data-i18n="nav.catalogue">Catalogue</a>
 
                 <!-- Switch de langue : app.js y écrit "EN" ou "FR" -->
