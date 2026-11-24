@@ -124,6 +124,9 @@
             'modal.cancel': 'Annuler',
             'modal.confirm': 'Confirmer',
             'modal.delete': 'Supprimer',
+            
+            'dash.top_members_none': 'Aucun membre n’a encore emprunté.',
+            'nav.how': 'Emprunter',
 
             // ----- Section "Comment emprunter" -----
             'steps.eyebrow': 'Mode d’emploi',
@@ -383,6 +386,9 @@
             'modal.cancel': 'Cancel',
             'modal.confirm': 'Confirm',
             'modal.delete': 'Delete',
+
+            'dash.top_members_none': 'No member has borrowed yet.',
+            'nav.how': 'Borrow',
 
             // ----- "How to borrow" section -----
             'steps.eyebrow': 'How it works',
