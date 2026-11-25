@@ -128,6 +128,13 @@
             'dash.top_members_none': 'Aucun membre n’a encore emprunté.',
             'nav.how': 'Emprunter',
 
+            // ----- Recherche globale (barre du haut) -----
+            'admin.search_placeholder': 'Rechercher un livre, un membre…',
+            'gs.books': 'Livres',
+            'gs.members': 'Membres',
+            'gs.none': 'Aucun résultat.',
+            'gs.error': 'Recherche impossible pour le moment.',
+
             // ----- Section "Comment emprunter" -----
             'steps.eyebrow': 'Mode d’emploi',
             'steps.title': 'Comment emprunter en 3 étapes',
@@ -389,6 +396,13 @@
 
             'dash.top_members_none': 'No member has borrowed yet.',
             'nav.how': 'Borrow',
+
+            // ----- Global search (top bar) -----
+            'admin.search_placeholder': 'Search a book, a member…',
+            'gs.books': 'Books',
+            'gs.members': 'Members',
+            'gs.none': 'No results.',
+            'gs.error': 'Search is unavailable right now.',
 
             // ----- "How to borrow" section -----
             'steps.eyebrow': 'How it works',
