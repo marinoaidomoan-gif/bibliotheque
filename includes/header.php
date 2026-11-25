@@ -38,10 +38,10 @@ $hasLogo  = is_file(__DIR__ . '/../admin/' . $logoFile);
     <div class="admin-overlay" data-sidebar-close></div>
 
     <div class="admin-main">
-        
-        <!-- NOUVELLE TOPBAR "CARTE FLOTTANTE" -->
+
+        <!-- TOPBAR "CARTE FLOTTANTE" -->
         <header class="admin-topbar">
-            
+
             <!-- Gauche : Menu mobile + Titre -->
             <div class="topbar-left">
                 <button type="button" class="btn btn-icon menu-btn" data-sidebar-toggle
@@ -55,15 +55,22 @@ $hasLogo  = is_file(__DIR__ . '/../admin/' . $logoFile);
                 <h1 class="admin-title"<?= $pageTitleKey !== '' ? ' data-i18n="' . e($pageTitleKey) . '"' : '' ?>><?= e($pageTitle) ?></h1>
             </div>
 
-            <!-- Centre : Barre de recherche style maquette -->
-            <div class="topbar-search">
+            <!-- Centre : RECHERCHE GLOBALE (livres + membres).
+                 admin.js interroge recherche.php pendant la frappe et remplit le menu #global-results.
+                 Raccourci clavier : la touche "/" place le curseur ici. -->
+            <div class="topbar-search" role="search">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                 </svg>
-                <input type="text" class="search-input" 
-                    placeholder="Rechercher un livre, un membre..." 
-                    data-i18n-placeholder="admin.search_placeholder" 
-                    aria-label="Rechercher">
+                <input type="search" id="global-search" class="search-input" autocomplete="off"
+                       placeholder="Rechercher un livre, un membre…"
+                       data-i18n-placeholder="admin.search_placeholder"
+                       data-i18n-aria="admin.search_placeholder"
+                       aria-label="Rechercher un livre, un membre…"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="global-results">
+
+                <!-- Menu déroulant des résultats (caché tant qu'il n'y a rien à montrer) -->
+                <div id="global-results" class="search-results" role="listbox" hidden></div>
             </div>
 
             <!-- Droite : Actions (Thème, Langue, Déconnexion) -->
