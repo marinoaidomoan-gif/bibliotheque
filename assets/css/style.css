@@ -2499,3 +2499,35 @@ a.pill { text-decoration: none; }
 #table-emprunts td:nth-child(3),
 #table-emprunts td:nth-child(4),
 #table-emprunts td:nth-child(5) { white-space: nowrap; }
+
+/* ============================================================
+   20. TABLEAU DE BORD : cartes cliquables, titre d'accueil, icône ambre
+   ============================================================ */
+
+/* Titre d'accueil : le texte reste d'un seul bloc ; seule la main est espacée */
+.dash-hello-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 10px;
+}
+
+/* Cartes de chiffres cliquables : un lien invisible couvre toute la carte */
+.kpi-card { position: relative; }
+.card-link {
+    position: absolute;
+    inset: 0;
+    z-index: 3;                 /* au-dessus du contenu, pour que toute la carte soit cliquable */
+    border-radius: inherit;
+}
+.card-link:focus-visible {      /* contour visible au clavier (touche Tab) */
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+.kpi-card:hover { transform: translateY(-3px); }
+
+/* Icône ambre (remplace l'ancienne icône bleue de la carte Emprunts) */
+.icon-amber {
+    background: rgba(183, 121, 31, 0.14);
+    color: #B7791F;
+}
