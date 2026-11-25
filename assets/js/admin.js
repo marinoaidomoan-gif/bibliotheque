@@ -202,6 +202,13 @@
         champ.addEventListener('keydown', function (e) {   // Échap : efface le filtre
             if (e.key === 'Escape' && champ.value) { champ.value = ''; filtrer(); }
         });
+
+        // Arrivée depuis la recherche globale : ?q=clean préremplit le filtre et l'applique
+        var recherche = new URLSearchParams(window.location.search).get('q');
+        if (recherche) {
+            champ.value = recherche;
+            filtrer();
+        }
     });
 
     document.addEventListener('langchange', function () {
@@ -348,4 +355,186 @@
         champ.addEventListener('change', surligner);
         surligner();
     });
+
+    /* ------------------------------------------------------------
+       9. RECHERCHE GLOBALE (barre du haut)
+       - interroge recherche.php pendant la frappe (attente de 220 ms)
+       - annule la requête précédente si on tape encore (AbortController)
+       - flèches ↑ ↓ pour choisir, Entrée pour ouvrir, Échap pour fermer
+       - touche "/" : place le curseur dans la barre de recherche
+       - les résultats sont construits avec textContent (aucun HTML venant de la base)
+       ------------------------------------------------------------ */
+    (function rechercheGlobale() {
+        var champ = document.getElementById('global-search');
+        var boite = document.getElementById('global-results');
+        if (!champ || !boite) { return; }   // pas de barre de recherche sur cette page
+
+        var minuteur = null;     // attente après la dernière frappe
+        var controleur = null;   // permet d'annuler la requête en cours
+        var items = [];          // liens de résultats actuellement affichés
+        var actif = -1;          // résultat sélectionné au clavier (-1 = aucun)
+
+        function ouvrir() {
+            boite.hidden = false;
+            champ.setAttribute('aria-expanded', 'true');
+        }
+        function fermer() {
+            boite.hidden = true;
+            champ.setAttribute('aria-expanded', 'false');
+            champ.removeAttribute('aria-activedescendant');
+            actif = -1;
+        }
+
+        // Surligne un résultat (flèches du clavier)
+        function selectionner(i) {
+            items.forEach(function (a, j) { a.setAttribute('aria-selected', String(j === i)); });
+            actif = i;
+            if (items[i]) {
+                items[i].scrollIntoView({ block: 'nearest' });
+                champ.setAttribute('aria-activedescendant', items[i].id);
+            }
+        }
+
+        // Titre de groupe : retraduit automatiquement par app.js grâce à data-i18n
+        function titreGroupe(cle) {
+            var h = el('div', 'sr-group', t(cle));
+            h.setAttribute('data-i18n', cle);
+            return h;
+        }
+
+        // Une ligne de résultat (lien vers la page filtrée)
+        function ligne(href, initiale, titre, sous, estMembre, numero) {
+            var a = el('a', 'sr-item' + (estMembre ? ' sr-item-member' : ''));
+            a.href = href;
+            a.id = 'sr-item-' + numero;
+            a.setAttribute('role', 'option');
+            a.setAttribute('aria-selected', 'false');
+
+            var ico = el('span', 'sr-ico', initiale);
+            ico.setAttribute('aria-hidden', 'true');
+            var texte = el('span', 'sr-main');
+            texte.appendChild(el('strong', null, titre));
+            texte.appendChild(el('small', null, sous));
+
+            a.appendChild(ico);
+            a.appendChild(texte);
+            return a;
+        }
+
+        // Construit le menu à partir de la réponse du serveur
+        function afficher(data) {
+            boite.textContent = '';   // vide le menu
+            items = [];
+            actif = -1;
+
+            var livres = data.livres || [];
+            var membres = data.membres || [];
+
+            if (!livres.length && !membres.length) {
+                var vide = el('p', 'sr-empty', t('gs.none'));
+                vide.setAttribute('data-i18n', 'gs.none');
+                boite.appendChild(vide);
+                ouvrir();
+                return;
+            }
+
+            if (livres.length) {
+                boite.appendChild(titreGroupe('gs.books'));
+                livres.forEach(function (l) {
+                    var a = ligne('livres.php?q=' + encodeURIComponent(l.titre),
+                        l.titre.charAt(0).toUpperCase(), l.titre,
+                        l.auteur + (l.categorie ? ' · ' + l.categorie : ''), false, items.length);
+                    items.push(a);
+                    boite.appendChild(a);
+                });
+            }
+            if (membres.length) {
+                boite.appendChild(titreGroupe('gs.members'));
+                membres.forEach(function (m) {
+                    var a = ligne('membres.php?q=' + encodeURIComponent(m.nom),
+                        m.nom.charAt(0).toUpperCase(), m.nom, m.email, true, items.length);
+                    items.push(a);
+                    boite.appendChild(a);
+                });
+            }
+            ouvrir();
+        }
+
+        function chercher(q) {
+            if (controleur) { controleur.abort(); }   // une nouvelle frappe annule la requête précédente
+            controleur = new AbortController();
+
+            fetch('recherche.php?q=' + encodeURIComponent(q), {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                signal: controleur.signal
+            })
+                .then(function (reponse) {
+                    if (!reponse.ok) { throw new Error('HTTP ' + reponse.status); }
+                    return reponse.json();
+                })
+                .then(afficher)
+                .catch(function (erreur) {
+                    if (erreur.name === 'AbortError') { return; }   // remplacée par une requête plus récente
+                    boite.textContent = '';
+                    var msg = el('p', 'sr-empty', t('gs.error'));
+                    msg.setAttribute('data-i18n', 'gs.error');
+                    boite.appendChild(msg);
+                    ouvrir();
+                });
+        }
+
+        // Frappe : on attend 220 ms puis on cherche (2 lettres minimum)
+        champ.addEventListener('input', function () {
+            clearTimeout(minuteur);
+            var q = champ.value.trim();
+            if (q.length < 2) {
+                if (controleur) { controleur.abort(); }
+                fermer();
+                return;
+            }
+            minuteur = setTimeout(function () { chercher(q); }, 220);
+        });
+
+        // Clavier dans le champ
+        champ.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                fermer();
+            } else if (e.key === 'ArrowDown' && items.length) {
+                e.preventDefault();
+                if (boite.hidden) { ouvrir(); }
+                selectionner((actif + 1) % items.length);
+            } else if (e.key === 'ArrowUp' && items.length) {
+                e.preventDefault();
+                selectionner(actif <= 0 ? items.length - 1 : actif - 1);
+            } else if (e.key === 'Enter') {
+                var q = champ.value.trim();
+                if (actif >= 0 && items[actif]) {
+                    window.location.href = items[actif].href;                              // résultat choisi
+                } else if (q) {
+                    window.location.href = 'livres.php?q=' + encodeURIComponent(q);        // sinon : page Livres filtrée
+                }
+            }
+        });
+
+        // Le champ reprend le focus : on réaffiche les résultats déjà trouvés
+        champ.addEventListener('focus', function () {
+            if (items.length && champ.value.trim().length >= 2) { ouvrir(); }
+        });
+
+        // Clic en dehors de la barre : on ferme le menu
+        document.addEventListener('click', function (e) {
+            if (!champ.parentNode.contains(e.target)) { fermer(); }
+        });
+
+        // Raccourci "/" : place le curseur dans la recherche (sauf si on est déjà en train d'écrire)
+        document.addEventListener('keydown', function (e) {
+            var cible = e.target;
+            var enSaisie = cible && /^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName);
+            if (e.key === '/' && !enSaisie && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                e.preventDefault();
+                champ.focus();
+            }
+        });
+    })();
 })();
