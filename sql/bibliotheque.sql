@@ -3,7 +3,8 @@
 -- MySQL 8.0.16+ / MariaDB 10.4+ — encodage utf8mb4
 -- ============================================================
 
-DROP DATABASE IF EXISTS bibliotheque;
+--Pour une reinitialisation de la base de données décommenter la ligne suivante:
+--DROP DATABASE IF EXISTS bibliotheque;
 CREATE DATABASE bibliotheque CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE bibliotheque;
 
