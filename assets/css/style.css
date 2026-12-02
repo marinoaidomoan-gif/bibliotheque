@@ -2603,3 +2603,78 @@ a.pill { text-decoration: none; }
 .sr-main small { color: var(--text-muted); font-size: 0.82rem; }
 
 .sr-empty { padding: 16px 12px; color: var(--text-muted); text-align: center; font-size: 0.9rem; }
+
+/* ============================================================
+   22. INSCRIPTION, RÉSERVATION ET PAGE RÉSERVATIONS
+   ============================================================ */
+
+/* Bouton "S'inscrire" du menu : un <button> qui ressemble aux liens du header */
+.lien-con .nav-link-btn {
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Les deux boutons sous les 3 étapes, côte à côte */
+.steps-cta {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+/* Champ piège anti-robot : sorti de l'écran (un humain ne le voit jamais) */
+.hp {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* ----- Fenêtres publiques (inscription / réservation) ----- */
+.pub-form [hidden] { display: none !important; }
+.pub-intro { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 16px; }
+.pub-note  { margin-top: 12px; font-size: 0.88rem; color: var(--text-muted); }
+
+/* Une fois l'envoi réussi (classe "is-done" posée par membre.js) :
+   le formulaire disparaît, le message de succès apparaît */
+.pub-done { display: none; }
+.is-done .pub-done { display: block; }
+.is-done .btn.pub-done { display: inline-flex; }
+.is-done .pub-hide { display: none !important; }
+
+/* Bouton qui ressemble à un lien, au milieu d'une phrase */
+.link-btn {
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 700;
+    color: var(--primary);
+    text-decoration: underline;
+    cursor: pointer;
+}
+.link-btn:hover { color: var(--primary-hover); }
+
+/* ----- Page Réservations (admin) ----- */
+.nowrap { white-space: nowrap; }
+
+/* Réservation prête à être honorée : liseré vert à gauche de la ligne */
+.row-ready td:first-child { box-shadow: inset 3px 0 0 var(--success); }
+
+/* Pastille de comptage dans le menu latéral */
+.nav-badge {
+    margin-left: auto;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+}
