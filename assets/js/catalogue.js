@@ -320,12 +320,24 @@
             corps.appendChild(vide);
         }
 
-        // Rappel : l'emprunt se fait à l'accueil de la bibliothèque
-        corps.appendChild(elT('p', 'modal-hint', 'book.hint'));
+        // Livre disponible : emprunt à l'accueil. Livre emprunté : on propose la réservation.
+        corps.appendChild(elT('p', 'modal-hint', book.disponible ? 'book.hint' : 'book.hint_reserve'));
 
         // Boutons du bas
         const actions = el('div', 'modal-actions modal-actions-start');
-        const comment = elT('button', 'btn btn-primary', 'book.howto');
+
+        // Livre emprunté : bouton principal "Réserver ce livre" (fenêtre fournie par membre.js)
+        const peutReserver = !book.disponible && window.Biblio && typeof window.Biblio.reserver === 'function';
+        if (peutReserver) {
+            const reserver = elT('button', 'btn btn-primary', 'book.reserve');
+            reserver.type = 'button';
+            actions.appendChild(reserver);
+            // On ferme d'abord cette fenêtre, puis on ouvre celle de la réservation
+            reserver.addEventListener('click', () => fermer(() => window.Biblio.reserver(book)));
+        }
+
+        // "Comment emprunter" devient un bouton secondaire quand "Réserver" est proposé
+        const comment = elT('button', peutReserver ? 'btn btn-outline' : 'btn btn-primary', 'book.howto');
         comment.type = 'button';
         const fermer2 = elT('button', 'btn btn-outline', 'modal.close');
         fermer2.type = 'button';
