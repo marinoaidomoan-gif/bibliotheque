@@ -1,13 +1,13 @@
 <?php
 /**
- * api/reserver.php — Réservation d'un livre depuis le site public (réponse JSON)
+ * api/reserver.php — Réservation d'un livre par le MEMBRE CONNECTÉ (réponse JSON)
  *
- * POST : id_livre, email, csrf, website (champ piège)
+ * POST : id_livre, csrf, website (champ piège)
  * Réponse : { "ok": true, "position": 2 }  ou  { "ok": false, "error": "<clé de traduction>" }
  *
  * Règles :
+ *  - il faut être connecté (sinon erreur 401 : le site ouvre la fenêtre de connexion)
  *  - on ne réserve que si TOUS les exemplaires sont empruntés (sinon : "venez l'emprunter")
- *  - le membre est reconnu à son adresse e-mail
  *  - une seule réservation en attente par livre et par membre, 3 en attente au maximum par membre
  *  - impossible de réserver un livre qu'on a déjà en cours d'emprunt
  */
@@ -26,14 +26,16 @@ function refuser(string $cle, int $code = 422): never
     json_response(['ok' => false, 'error' => $cle], $code);
 }
 
-$idLivre = (int) ($_POST['id_livre'] ?? 0);
-$email   = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
+// Le membre connecté (session)
+$membre = membre_connecte();
+if ($membre === null) {
+    refuser('res.err.login', 401);
+}
+$idMembre = $membre['id'];
 
+$idLivre = (int) ($_POST['id_livre'] ?? 0);
 if ($idLivre <= 0) {
     refuser('res.err.book');
-}
-if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) {
-    refuser('res.err.email');
 }
 
 // Limite par session : 10 tentatives par heure
@@ -71,12 +73,12 @@ try {
         $abandonner('res.err.book_notfound', 404);
     }
 
-    // Le membre est identifié par son e-mail
-    $s = $pdo->prepare('SELECT id FROM membres WHERE email = :email');
-    $s->execute([':email' => $email]);
-    $idMembre = (int) $s->fetchColumn();
-    if ($idMembre === 0) {
-        $abandonner('res.err.no_member', 404);
+    // Le membre existe-t-il toujours ? (le bibliothécaire a pu le supprimer)
+    $s = $pdo->prepare('SELECT COUNT(*) FROM membres WHERE id = :id');
+    $s->execute([':id' => $idMembre]);
+    if ((int) $s->fetchColumn() !== 1) {
+        deconnecter_membre();
+        $abandonner('res.err.login', 401);
     }
 
     // Livre encore disponible ? Alors inutile de réserver
