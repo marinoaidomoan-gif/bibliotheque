@@ -1,7 +1,7 @@
 <?php
 /**
- * includes/garde-public.php — Contrôles communs des formulaires PUBLICS
- * (inscription d'un membre, réservation d'un livre).
+ * includes/garde-public.php — Contrôles communs des API PUBLIQUES
+ * (inscription, connexion, réservation, espace membre).
  *
  * Ces formulaires sont ouverts à tout le monde : on se protège donc des robots
  * et des envois en rafale. Chaque erreur renvoyée est une CLÉ de traduction
@@ -17,8 +17,11 @@ header('X-Content-Type-Options: nosniff');
 
 /**
  * Lance les vérifications. En cas de problème, répond en JSON et arrête le script.
+ *
+ * $complet = true  : POST + CSRF + champ piège + délai minimal (formulaires remplis par un visiteur)
+ * $complet = false : POST + CSRF seulement (actions simples : déconnexion, annulation)
  */
-function garde_public(): void
+function garde_public(bool $complet = true): void
 {
     // 1) Seule la méthode POST est acceptée
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -29,6 +32,10 @@ function garde_public(): void
     // 2) Jeton CSRF : prouve que l'envoi vient bien de notre page
     if (!csrf_valid()) {
         json_response(['ok' => false, 'error' => 'form.err.csrf'], 403);
+    }
+
+    if (!$complet) {
+        return;
     }
 
     // 3) Champ piège ("website") : invisible pour un humain, un robot le remplit.
