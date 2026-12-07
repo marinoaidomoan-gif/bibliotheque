@@ -3,9 +3,10 @@
  * api/inscription.php — Inscription d'un membre depuis le site public (réponse JSON)
  *
  * POST : nom, email, telephone (facultatif), csrf, website (champ piège, doit rester vide)
- * Réponse : { "ok": true }  ou  { "ok": false, "error": "<clé de traduction>" }
+ * Réponse : { "ok": true, "membre": { "nom": "..." } }  ou  { "ok": false, "error": "<clé de traduction>" }
  *
  * Il n'y a pas de mot de passe : le membre est identifié par son e-mail.
+ * Une fois inscrit, il est AUTOMATIQUEMENT connecté (session).
  */
 
 declare(strict_types=1);
@@ -59,8 +60,12 @@ try {
             ':email' => $email,
             ':tel'   => $telephone !== '' ? $telephone : null,
         ]);
+    $idMembre = (int) $pdo->lastInsertId();
 
-    json_response(['ok' => true]);
+    // Le nouveau membre est connecté tout de suite : son prénom s'affichera dans le menu du site
+    connecter_membre($idMembre, $nom);
+
+    json_response(['ok' => true, 'membre' => ['nom' => $nom]]);
 } catch (PDOException $e) {
     // Code 1062 = doublon sur une colonne UNIQUE (ici l'e-mail)
     if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
