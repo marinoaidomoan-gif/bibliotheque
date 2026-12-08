@@ -17,6 +17,11 @@ require_once __DIR__ . '/config.php';
 start_secure_session();
 $_SESSION['pub_loaded'] = time();
 
+// Membre connecté sur le site public (session) : sert à afficher son prénom dans le menu
+$membre   = membre_connecte();
+$prenom   = $membre ? (explode(' ', trim($membre['nom']))[0]) : '';
+$initiale = $membre ? mb_strtoupper(mb_substr($membre['nom'], 0, 1)) : '';
+
 // Le logo est optionnel : si le fichier n'existe pas, la page s'affiche quand même
 $logoFile = 'assets/img/logo-uatm-gasa.webp';
 $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
@@ -83,9 +88,17 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                 <!-- Mène à la section "Catalogue" -->
                 <a href="#catalogue" class="nav-link" data-i18n="nav.catalogue">Catalogue</a>
 
-                <!-- Ouvre la fenêtre d'inscription (voir membre.js) -->
-                <button type="button" class="nav-link nav-link-btn" data-dialog-open="signup-dialog"
-                        data-i18n="nav.signup">S’inscrire</button>
+                <!-- Espace membre : visiteur → bouton "Espace membre" ; membre connecté → pastille avec son prénom.
+                     L'attribut "hidden" est posé par PHP selon l'état, puis changé par membre.js sans recharger la page. -->
+                <button type="button" class="member-btn" id="member-guest" data-dialog-open="login-dialog"<?= $membre ? ' hidden' : '' ?>>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <span class="member-btn-label" data-i18n="member.space">Espace membre</span>
+                </button>
+                <button type="button" class="member-btn is-member" id="member-user" aria-haspopup="dialog"<?= $membre ? '' : ' hidden' ?>>
+                    <span class="member-avatar" id="member-initial" aria-hidden="true"><?= e($initiale) ?></span>
+                    <span class="member-btn-label" id="member-name"><?= e($prenom) ?></span>
+                </button>
 
                 <!-- Switch de langue : app.js y écrit "EN" ou "FR" -->
                 <button type="button" class="btn btn-icon" data-lang-toggle aria-label="Changer de langue">EN</button>
@@ -283,7 +296,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
         </div>
     </footer>
 
-    <!-- ========== FENÊTRE D'INSCRIPTION ========== -->
+        <!-- ========== FENÊTRE D'INSCRIPTION ========== -->
     <dialog id="signup-dialog" class="lv-dialog lv-dialog-sm pub-form" aria-labelledby="signup-title">
         <form id="signup-form" method="post" action="api/inscription.php" class="lv-dialog-inner" novalidate>
             <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -298,7 +311,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
 
             <div class="lv-dialog-body">
                 <!-- Message affiché une fois l'inscription réussie (le formulaire disparaît) -->
-                <div class="alert alert-success pub-done" role="status" data-i18n="sign.ok">Bienvenue ! Vous pouvez maintenant réserver un livre emprunté avec cette adresse e-mail, et emprunter à l’accueil de la bibliothèque.</div>
+                <div class="alert alert-success pub-done" role="status" data-i18n="sign.ok">Bienvenue ! Votre inscription est terminée et vous êtes connecté(e) : votre prénom s’affiche en haut de la page. Vous pouvez réserver un livre emprunté.</div>
 
                 <p class="pub-intro pub-hide" data-i18n="sign.intro">Inscrivez-vous en quelques secondes pour pouvoir réserver des livres. Aucun mot de passe n’est nécessaire.</p>
 
@@ -327,6 +340,12 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                                autocomplete="tel" placeholder="+229 97 00 00 00">
                     </div>
                 </div>
+
+                <!-- Pour ceux qui sont déjà inscrits -->
+                <p class="pub-note pub-hide">
+                    <span data-i18n="member.has_account">Déjà membre ?</span>
+                    <button type="button" class="link-btn" data-switch="login-dialog" data-i18n="member.login_link">Connectez-vous</button>
+                </p>
             </div>
 
             <footer class="lv-dialog-foot">
@@ -337,7 +356,53 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
         </form>
     </dialog>
 
-    <!-- ========== FENÊTRE DE RÉSERVATION ========== -->
+    <!-- ========== FENÊTRE DE CONNEXION (membre déjà inscrit) ========== -->
+    <dialog id="login-dialog" class="lv-dialog lv-dialog-sm pub-form" aria-labelledby="mlogin-title">
+        <form id="login-form" method="post" action="api/connexion.php" class="lv-dialog-inner" novalidate>
+            <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+
+            <header class="lv-dialog-head">
+                <h2 id="mlogin-title" data-i18n="member.login_title">Espace membre</h2>
+                <button type="button" class="lv-close" data-dialog-close data-i18n-aria="modal.close" aria-label="Fermer">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </header>
+
+            <div class="lv-dialog-body">
+                <!-- Rempli par membre.js quand on arrive depuis "Réserver ce livre" sans être connecté -->
+                <p class="pub-intro js-pending" hidden></p>
+
+                <p class="pub-intro" data-i18n="member.login_intro">Entrez l’adresse e-mail de votre inscription pour vous connecter. Aucun mot de passe n’est nécessaire.</p>
+
+                <div class="alert alert-danger js-error" role="alert" hidden></div>
+
+                <div class="hp" aria-hidden="true">
+                    <label>Ne pas remplir <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                </div>
+
+                <div class="lv-fields">
+                    <div class="field field-full">
+                        <label for="lg-email" data-i18n="member.email">Adresse e-mail</label>
+                        <input type="email" id="lg-email" name="email" class="input" required maxlength="190"
+                               autocomplete="email" autofocus>
+                    </div>
+                </div>
+
+                <p class="pub-note">
+                    <span data-i18n="member.no_account">Pas encore membre ?</span>
+                    <button type="button" class="link-btn" data-switch="signup-dialog" data-i18n="member.signup_link">Inscrivez-vous</button>
+                </p>
+            </div>
+
+            <footer class="lv-dialog-foot">
+                <button type="button" class="btn btn-outline" data-dialog-close data-i18n="modal.cancel">Annuler</button>
+                <button type="submit" class="btn btn-primary" data-i18n="member.login_submit">Se connecter</button>
+            </footer>
+        </form>
+    </dialog>
+
+    <!-- ========== FENÊTRE DE RÉSERVATION (membre connecté) ========== -->
     <dialog id="reserve-dialog" class="lv-dialog lv-dialog-sm pub-form" aria-labelledby="reserve-title">
         <form id="reserve-form" method="post" action="api/reserver.php" class="lv-dialog-inner" novalidate>
             <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -355,7 +420,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                 <!-- Succès : rempli par membre.js (avec le rang dans la file) -->
                 <div class="alert alert-success pub-done" id="reserve-ok" role="status"></div>
 
-                <!-- Texte d'introduction avec le titre du livre : rempli par membre.js -->
+                <!-- Phrase d'introduction avec le titre du livre : remplie par membre.js -->
                 <p class="pub-intro pub-hide" id="reserve-intro"></p>
 
                 <div class="alert alert-danger js-error" role="alert" hidden></div>
@@ -363,28 +428,54 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                 <div class="hp" aria-hidden="true">
                     <label>Ne pas remplir <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
                 </div>
-
-                <div class="lv-fields pub-hide">
-                    <div class="field field-full">
-                        <label for="rs-email" data-i18n="res.email">Votre adresse e-mail</label>
-                        <input type="email" id="rs-email" name="email" class="input" required maxlength="190"
-                               autocomplete="email" autofocus>
-                    </div>
-                </div>
-
-                <!-- Lien vers l'inscription, pour ceux qui ne sont pas encore membres -->
-                <p class="pub-note pub-hide">
-                    <span data-i18n="res.not_member">Pas encore membre ?</span>
-                    <button type="button" class="link-btn" data-switch="signup-dialog" data-i18n="res.signup_link">Inscrivez-vous</button>
-                </p>
             </div>
 
             <footer class="lv-dialog-foot">
                 <button type="button" class="btn btn-outline pub-hide" data-dialog-close data-i18n="modal.cancel">Annuler</button>
-                <button type="submit" class="btn btn-primary pub-hide" data-i18n="res.submit">Réserver</button>
+                <button type="submit" class="btn btn-primary pub-hide" data-i18n="res.confirm">Confirmer la réservation</button>
                 <button type="button" class="btn btn-primary pub-done" data-dialog-close data-i18n="modal.close">Fermer</button>
             </footer>
         </form>
+    </dialog>
+
+    <!-- ========== FENÊTRE "MON ESPACE" (ouverte par la pastille du menu) ========== -->
+    <dialog id="account-dialog" class="lv-dialog lv-dialog-md pub-form" aria-labelledby="account-title">
+        <div class="lv-dialog-inner">
+            <!-- Jeton CSRF pour l'annulation d'une réservation et la déconnexion -->
+            <input type="hidden" id="acct-csrf" value="<?= e(csrf_token()) ?>">
+
+            <header class="lv-dialog-head">
+                <h2 id="account-title" data-i18n="acct.title">Mon espace</h2>
+                <button type="button" class="lv-close" data-dialog-close data-i18n-aria="modal.close" aria-label="Fermer">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </header>
+
+            <div class="lv-dialog-body">
+                <!-- Qui est connecté ? (rempli par membre.js) -->
+                <div class="acct-hello">
+                    <span class="member-avatar" id="acct-initial" aria-hidden="true"></span>
+                    <div>
+                        <strong id="acct-name"></strong>
+                        <small id="acct-email"></small>
+                    </div>
+                </div>
+
+                <div class="alert alert-danger js-error" role="alert" hidden></div>
+
+                <h3 class="acct-sub" data-i18n="acct.reservations">Mes réservations</h3>
+                <ul class="acct-list" id="acct-reservations"></ul>
+
+                <h3 class="acct-sub" data-i18n="acct.loans">Mes emprunts en cours</h3>
+                <ul class="acct-list" id="acct-loans"></ul>
+            </div>
+
+            <footer class="lv-dialog-foot">
+                <button type="button" class="btn btn-outline" id="logout-btn" data-i18n="acct.logout">Se déconnecter</button>
+                <button type="button" class="btn btn-primary" data-dialog-close data-i18n="modal.close">Fermer</button>
+            </footer>
+        </div>
     </dialog>
 
     <script src="assets/js/membre.js" defer></script>
