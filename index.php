@@ -478,9 +478,10 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
         </div>
     </dialog>
 
-    <script src="assets/js/membre.js" defer></script>
 
     <script src="assets/js/app.js" defer></script>
+    <script src="assets/js/membre.js" defer></script>
+
     <script src="assets/js/catalogue.js" defer></script>
 </body>
 </html>

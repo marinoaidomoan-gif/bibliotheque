@@ -1,56 +1,112 @@
 /* ============================================================
-   membre.js — Formulaires PUBLICS : inscription et réservation
+   membre.js — Espace MEMBRE du site public
    Contenu :
-     1. Fenêtres <dialog> (ouvrir, fermer, passer de l'une à l'autre)
-     2. Envoi des formulaires avec fetch() et affichage des messages
-     3. Fenêtre de réservation, appelée par catalogue.js : window.Biblio.reserver(livre)
+     1. État de connexion (menu : "Espace membre" ou pastille avec le prénom)
+     2. Fenêtres <dialog> (ouvrir, fermer, passer de l'une à l'autre)
+     3. Formulaires : inscription, connexion, réservation (fetch)
+     4. Fenêtre "Mon espace" : réservations, emprunts, annulation, déconnexion
+     5. window.Biblio.reserver(livre) : appelée par catalogue.js
 
    Les messages d'erreur renvoyés par le serveur sont des CLÉS de traduction :
-   ils s'affichent dans la langue choisie, et se retraduisent si on la change
+   ils s'affichent dans la langue choisie et se retraduisent si on la change
    (attributs data-i18n et data-i18n-vars lus par app.js).
    ============================================================ */
 (function () {
     'use strict';
 
-    const API_INSCRIPTION = 'api/inscription.php';
-    const API_RESERVATION = 'api/reserver.php';
-    const CLE_EMAIL = 'member_email';   // dernier e-mail utilisé (pré-rempli la prochaine fois)
+    const API = {
+        inscription: 'api/inscription.php',
+        connexion: 'api/connexion.php',
+        deconnexion: 'api/deconnexion.php',
+        reserver: 'api/reserver.php',
+        espace: 'api/mon-espace.php'
+    };
+    const CLE_EMAIL = 'member_email';   // dernier e-mail utilisé (pré-rempli à la prochaine connexion)
 
-    // Traduction fournie par app.js : t('res.ok', {n: 2}) → "Réservation enregistrée ! Vous êtes n°2…"
+    // Traduction fournie par app.js : t('res.ok', {n: 2})
     const t = (cle, vars) => (window.App ? window.App.t(cle, vars) : cle);
 
     // localStorage sans planter s'il est bloqué
     function lire(cle) { try { return localStorage.getItem(cle) || ''; } catch (e) { return ''; } }
     function ecrire(cle, valeur) { try { localStorage.setItem(cle, valeur); } catch (e) { /* ignoré */ } }
 
-    /* ------------------------------------------------------------
-       Messages traduisibles
-       ------------------------------------------------------------ */
-    // Affiche un message (clé de traduction + variables éventuelles)
-    function afficher(el, cle, vars) {
-        el.setAttribute('data-i18n', cle);
-        if (vars) { el.setAttribute('data-i18n-vars', JSON.stringify(vars)); }
-        else { el.removeAttribute('data-i18n-vars'); }
-        el.textContent = t(cle, vars);
-        el.hidden = false;
+    // Crée un élément : el('p', 'classe', 'texte')
+    function el(tag, classe, texte) {
+        const n = document.createElement(tag);
+        if (classe) { n.className = classe; }
+        if (texte !== undefined && texte !== null) { n.textContent = texte; }
+        return n;
     }
-    // Cache un message d'erreur
-    function masquer(el) {
-        if (!el) { return; }
-        el.hidden = true;
-        el.removeAttribute('data-i18n');
-        el.removeAttribute('data-i18n-vars');
-        el.textContent = '';
+    // Crée un élément traduit automatiquement (et retraduit si la langue change)
+    function elT(tag, classe, cle, vars) {
+        const n = el(tag, classe);
+        n.setAttribute('data-i18n', cle);
+        if (vars) { n.setAttribute('data-i18n-vars', JSON.stringify(vars)); }
+        n.textContent = t(cle, vars);
+        return n;
+    }
+
+    // Affiche un message traduisible dans un élément existant
+    function afficher(zone, cle, vars) {
+        if (!zone) { return; }
+        zone.setAttribute('data-i18n', cle);
+        if (vars) { zone.setAttribute('data-i18n-vars', JSON.stringify(vars)); }
+        else { zone.removeAttribute('data-i18n-vars'); }
+        zone.textContent = t(cle, vars);
+        zone.hidden = false;
+    }
+    function masquer(zone) {
+        if (!zone) { return; }
+        zone.hidden = true;
+        zone.removeAttribute('data-i18n');
+        zone.removeAttribute('data-i18n-vars');
+        zone.textContent = '';
     }
 
     /* ------------------------------------------------------------
-       1. FENÊTRES <dialog>
+       1. ÉTAT DE CONNEXION
+       PHP pose l'attribut "hidden" sur le bon bouton au chargement ;
+       ici on le change quand le visiteur se connecte ou se déconnecte.
+       ------------------------------------------------------------ */
+    const boutonInvite = document.getElementById('member-guest');
+    const boutonMembre = document.getElementById('member-user');
+
+    const etat = {
+        connecte: !!boutonMembre && !boutonMembre.hidden,
+        livre: null   // livre que le visiteur voulait réserver avant de se connecter
+    };
+
+    function premierMot(nom) { return (nom || '').trim().split(/\s+/)[0] || ''; }
+
+    function majConnecte(nom) {
+        etat.connecte = true;
+        if (boutonInvite) { boutonInvite.hidden = true; }
+        if (boutonMembre) {
+            boutonMembre.hidden = false;
+            document.getElementById('member-initial').textContent = (nom || '?').trim().charAt(0).toUpperCase();
+            document.getElementById('member-name').textContent = premierMot(nom);
+        }
+    }
+
+    function majDeconnecte() {
+        etat.connecte = false;
+        if (boutonMembre) { boutonMembre.hidden = true; }
+        if (boutonInvite) { boutonInvite.hidden = false; }
+    }
+
+    /* ------------------------------------------------------------
+       2. FENÊTRES <dialog>
        ------------------------------------------------------------ */
     function ouvrir(dialogue) {
-        if (dialogue && typeof dialogue.showModal === 'function' && !dialogue.open) {
-            dialogue.showModal();
-            document.body.classList.add('modal-open');   // bloque le défilement de la page derrière
+        if (!dialogue || typeof dialogue.showModal !== 'function' || dialogue.open) { return; }
+
+        // Connexion : on pré-remplit le dernier e-mail utilisé
+        if (dialogue.id === 'login-dialog') {
+            const champ = dialogue.querySelector('input[name="email"]');
+            if (champ && !champ.value) { champ.value = lire(CLE_EMAIL); }
         }
+        dialogue.showModal();
+        document.body.classList.add('modal-open');   // bloque le défilement de la page derrière
     }
 
     // Boutons qui ouvrent une fenêtre : <button data-dialog-open="id">
@@ -60,7 +116,7 @@
         });
     });
 
-    // Boutons "Pas encore membre ? Inscrivez-vous" : on ferme la fenêtre actuelle, on ouvre l'autre
+    // Liens "Pas encore membre ? Inscrivez-vous" : on ferme la fenêtre actuelle, on ouvre l'autre
     document.querySelectorAll('[data-switch]').forEach(function (bouton) {
         bouton.addEventListener('click', function () {
             const actuelle = bouton.closest('dialog');
@@ -70,30 +126,36 @@
     });
 
     document.querySelectorAll('dialog').forEach(function (dialogue) {
-        // Fermeture : bouton croix / Annuler / Fermer, clic sur le fond sombre (Échap est géré par le navigateur)
+        // Fermeture : croix / Annuler / Fermer, clic sur le fond sombre (Échap est géré par le navigateur)
         dialogue.querySelectorAll('[data-dialog-close]').forEach(function (b) {
             b.addEventListener('click', function () { dialogue.close(); });
         });
         dialogue.addEventListener('click', function (e) { if (e.target === dialogue) { dialogue.close(); } });
 
         dialogue.addEventListener('close', function () {
-            // L'événement "close" arrive après coup : si une autre fenêtre vient de s'ouvrir, on garde le blocage
-            if (!document.querySelector('dialog[open]')) { document.body.classList.remove('modal-open'); }
+            // L'événement "close" arrive après coup : si une autre fenêtre vient de s'ouvrir, on ne touche à rien
+            if (!document.querySelector('dialog[open]')) {
+                document.body.classList.remove('modal-open');
+                etat.livre = null;   // le visiteur a abandonné : on oublie la réservation en attente
+            }
 
             // On remet la fenêtre à zéro pour la prochaine ouverture
             const form = dialogue.querySelector('form');
-            if (!form) { return; }
-            if (form.classList.contains('is-done')) {
-                form.classList.remove('is-done');
-                if (form.id === 'signup-form') { form.reset(); }   // l'e-mail de la réservation est conservé
+            if (form) {
+                if (form.classList.contains('is-done')) {
+                    form.classList.remove('is-done');
+                    if (form.id === 'signup-form') { form.reset(); }
+                }
+                form.querySelectorAll('.js-error, .js-pending').forEach(masquer);
             }
-            form.querySelectorAll('.js-error').forEach(masquer);
         });
     });
 
     /* ------------------------------------------------------------
-       2. ENVOI DES FORMULAIRES
-       auSucces(reponse) est appelée quand le serveur répond { ok: true }.
+       3. FORMULAIRES
+       brancher(form, url, auSucces) : envoie le formulaire avec fetch().
+       auSucces(reponse) renvoie false si on ne doit PAS afficher le message de succès
+       du formulaire (par exemple quand on passe directement à la fenêtre suivante).
        ------------------------------------------------------------ */
     function brancher(form, url, auSucces) {
         if (!form) { return; }
@@ -123,47 +185,209 @@
             }
 
             if (reponse.ok) {
-                form.classList.add('is-done');   // le CSS cache le formulaire et montre le message de succès
-                auSucces(reponse);
+                if (auSucces(reponse, form) !== false) { form.classList.add('is-done'); }
             } else {
+                // Session expirée : on repasse le menu en mode "visiteur"
+                if (reponse.error === 'res.err.login') { majDeconnecte(); }
                 afficher(zoneErreur, reponse.error || 'form.err.server', reponse.vars);
             }
         });
     }
 
-    // Inscription : on mémorise l'e-mail pour pré-remplir la réservation
-    const formInscription = document.getElementById('signup-form');
-    brancher(formInscription, API_INSCRIPTION, function () {
-        ecrire(CLE_EMAIL, formInscription.elements.email.value.trim());
+    // Après une connexion ou une inscription réussie :
+    //  - s'il y avait une réservation en attente, on la continue (fenêtre de réservation)
+    //  - sinon on ferme la fenêtre (connexion) ou on affiche le message de bienvenue (inscription)
+    function apresConnexion(form, messageDeBienvenue) {
+        ecrire(CLE_EMAIL, form.elements.email.value.trim());
+        const dialogue = form.closest('dialog');
+
+        if (etat.livre) {
+            const livre = etat.livre;
+            etat.livre = null;
+            dialogue.close();
+            ouvrirReservation(livre);
+            return false;
+        }
+        if (messageDeBienvenue) { return true; }
+
+        form.reset();
+        dialogue.close();
+        return false;
+    }
+
+    brancher(document.getElementById('signup-form'), API.inscription, function (rep, form) {
+        majConnecte(rep.membre && rep.membre.nom);
+        return apresConnexion(form, true);
     });
 
-    // Réservation : on affiche le rang dans la file d'attente
+    brancher(document.getElementById('login-form'), API.connexion, function (rep, form) {
+        majConnecte(rep.membre && rep.membre.nom);
+        return apresConnexion(form, false);
+    });
+
     const formReservation = document.getElementById('reserve-form');
     const zoneSucces = document.getElementById('reserve-ok');
-    brancher(formReservation, API_RESERVATION, function (reponse) {
-        ecrire(CLE_EMAIL, formReservation.elements.email.value.trim());
-        if (reponse.position) { afficher(zoneSucces, 'res.ok', { n: reponse.position }); }
+    brancher(formReservation, API.reserver, function (rep) {
+        if (rep.position) { afficher(zoneSucces, 'res.ok', { n: rep.position }); }
         else { afficher(zoneSucces, 'res.ok_plain'); }
+        return true;
     });
 
     /* ------------------------------------------------------------
-       3. RÉSERVATION D'UN LIVRE (appelée par catalogue.js)
+       4. FENÊTRE "MON ESPACE"
        ------------------------------------------------------------ */
-    function reserver(livre) {
-        if (!formReservation) { return; }
-        const dialogue = document.getElementById('reserve-dialog');
+    const dialogCompte = document.getElementById('account-dialog');
+    const listeRes = document.getElementById('acct-reservations');
+    const listeEmp = document.getElementById('acct-loans');
+    const zoneErreurCompte = dialogCompte ? dialogCompte.querySelector('.js-error') : null;
 
+    function jeton() {
+        const champ = document.getElementById('acct-csrf');
+        return champ ? champ.value : '';
+    }
+
+    // Une ligne de réservation : titre, rang dans la file (ou "prêt"), bouton Annuler
+    function ligneReservation(r) {
+        const li = el('li', 'acct-item' + (r.pret ? ' acct-item-ready' : ''));
+        const texte = el('div');
+        texte.appendChild(el('strong', null, r.titre));
+        texte.appendChild(el('small', null, r.auteur));
+        li.appendChild(texte);
+
+        const cote = el('div', 'acct-side');
+        cote.appendChild(r.pret
+            ? elT('span', 'badge badge-ok', 'acct.ready')
+            : elT('span', 'badge badge-run', 'acct.queue', { n: r.rang }));
+        const annuler = elT('button', 'btn btn-outline btn-sm', 'acct.cancel');
+        annuler.type = 'button';
+        annuler.dataset.cancel = String(r.id);
+        cote.appendChild(annuler);
+        li.appendChild(cote);
+        return li;
+    }
+
+    // Une ligne d'emprunt : titre, date de retour, badge si en retard
+    function ligneEmprunt(e) {
+        const li = el('li', 'acct-item' + (e.retard ? ' acct-item-late' : ''));
+        const texte = el('div');
+        texte.appendChild(el('strong', null, e.titre));
+        texte.appendChild(elT('small', null, 'acct.due', { d: e.date_prevue }));
+        li.appendChild(texte);
+        if (e.retard) {
+            const cote = el('div', 'acct-side');
+            cote.appendChild(elT('span', 'badge badge-late', 'acct.late'));
+            li.appendChild(cote);
+        }
+        return li;
+    }
+
+    function remplir(liste, lignes, cleVide) {
+        liste.textContent = '';
+        if (!lignes.length) { liste.appendChild(elT('li', 'acct-empty', cleVide)); return; }
+        lignes.forEach(function (l) { liste.appendChild(l); });
+    }
+
+    async function chargerEspace() {
+        masquer(zoneErreurCompte);
+        try {
+            const res = await fetch(API.espace, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+
+            // Session expirée : le visiteur n'est plus connecté
+            if (res.status === 401) {
+                majDeconnecte();
+                dialogCompte.close();
+                return;
+            }
+            const d = await res.json();
+            if (!d.ok) { afficher(zoneErreurCompte, d.error || 'form.err.server'); return; }
+
+            document.getElementById('acct-initial').textContent = d.membre.nom.trim().charAt(0).toUpperCase();
+            document.getElementById('acct-name').textContent = d.membre.nom;
+            document.getElementById('acct-email').textContent = d.membre.email;
+
+            remplir(listeRes, d.reservations.map(ligneReservation), 'acct.no_res');
+            remplir(listeEmp, d.emprunts.map(ligneEmprunt), 'acct.no_loans');
+        } catch (err) {
+            afficher(zoneErreurCompte, 'form.err.network');
+        }
+    }
+
+    // Clic sur la pastille du menu : on ouvre "Mon espace" et on charge les données
+    if (boutonMembre && dialogCompte) {
+        boutonMembre.addEventListener('click', function () {
+            ouvrir(dialogCompte);
+            chargerEspace();
+        });
+    }
+
+    // Annulation d'une réservation (un seul écouteur pour toute la liste)
+    if (listeRes) {
+        listeRes.addEventListener('click', async function (e) {
+            const bouton = e.target.closest('[data-cancel]');
+            if (!bouton) { return; }
+            if (!window.confirm(t('acct.confirm_cancel'))) { return; }
+
+            bouton.disabled = true;
+            const donnees = new FormData();
+            donnees.append('action', 'annuler');
+            donnees.append('id', bouton.dataset.cancel);
+            donnees.append('csrf', jeton());
+
+            try {
+                const res = await fetch(API.espace, {
+                    method: 'POST', body: donnees, headers: { Accept: 'application/json' }, credentials: 'same-origin'
+                });
+                const rep = await res.json().catch(function () { return null; });
+                if (!rep || !rep.ok) { afficher(zoneErreurCompte, (rep && rep.error) || 'form.err.server'); }
+            } catch (err) {
+                afficher(zoneErreurCompte, 'form.err.network');
+            }
+            chargerEspace();   // on rafraîchit la liste dans tous les cas
+        });
+    }
+
+    // Déconnexion
+    const boutonDeconnexion = document.getElementById('logout-btn');
+    if (boutonDeconnexion) {
+        boutonDeconnexion.addEventListener('click', async function () {
+            const donnees = new FormData();
+            donnees.append('csrf', jeton());
+            try {
+                await fetch(API.deconnexion, {
+                    method: 'POST', body: donnees, headers: { Accept: 'application/json' }, credentials: 'same-origin'
+                });
+            } catch (err) { /* même hors ligne, on repasse le menu en mode visiteur */ }
+            majDeconnecte();
+            dialogCompte.close();
+        });
+    }
+
+    /* ------------------------------------------------------------
+       5. RÉSERVATION D'UN LIVRE (appelée par catalogue.js)
+       ------------------------------------------------------------ */
+    function ouvrirReservation(livre) {
+        if (!formReservation) { return; }
         formReservation.classList.remove('is-done');
         formReservation.querySelectorAll('.js-error').forEach(masquer);
         formReservation.elements.id_livre.value = String(livre.id);
-        formReservation.elements.email.value = lire(CLE_EMAIL);   // dernier e-mail utilisé, s'il existe
 
         // Phrase d'introduction avec le titre du livre (retraduite si la langue change)
         afficher(document.getElementById('reserve-intro'), 'res.intro', { titre: livre.titre });
+        ouvrir(document.getElementById('reserve-dialog'));
+    }
 
-        ouvrir(dialogue);
+    function reserver(livre) {
+        if (etat.connecte) {
+            ouvrirReservation(livre);
+            return;
+        }
+        // Pas connecté : on mémorise le livre, on ouvre la connexion, et la réservation continuera après
+        etat.livre = livre;
+        const dialogueConnexion = document.getElementById('login-dialog');
+        afficher(dialogueConnexion.querySelector('.js-pending'), 'member.login_pending', { titre: livre.titre });
+        ouvrir(dialogueConnexion);
     }
 
     // Exposé pour catalogue.js
-    window.Biblio = { reserver: reserver };
+    window.Biblio = { reserver: reserver, estConnecte: function () { return etat.connecte; } };
 })();
