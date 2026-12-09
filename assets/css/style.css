@@ -2678,3 +2678,92 @@ a.pill { text-decoration: none; }
     font-weight: 700;
     text-align: center;
 }
+
+/* ============================================================
+   23. ESPACE MEMBRE (site public) : bouton du menu et fenêtre "Mon espace"
+   ============================================================ */
+
+/* Bouton du menu : "Espace membre" (visiteur) ou pastille avec le prénom (connecté).
+   Il lit les couleurs du header (--hc, --hborder) : blanc sur le hero, sombre après défilement. */
+.member-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--hc);
+    background: transparent;
+    border: 1px solid var(--hborder);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: border-color 0.3s, color 0.3s;
+}
+.member-btn:hover { border-color: var(--primary-soft); color: var(--primary-soft); }
+.member-btn[hidden] { display: none !important; }   /* sinon "display" ci-dessus annulerait l'attribut hidden */
+.member-btn.is-member { padding: 4px 14px 4px 4px; }
+.member-btn-label {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Rond avec l'initiale du membre */
+.member-avatar {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+/* Sur mobile : seulement l'icône ou l'initiale, en rond */
+@media (max-width: 768px) {
+    .member-btn,
+    .member-btn.is-member {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        justify-content: center;
+    }
+    .member-btn-label { display: none; }
+}
+
+/* ----- Fenêtre "Mon espace" ----- */
+.lv-dialog-md { width: min(640px, calc(100% - 24px)); }
+
+.acct-hello { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.acct-hello .member-avatar { width: 48px; height: 48px; font-size: 1.2rem; }
+.acct-hello small { display: block; color: var(--text-muted); }
+
+.acct-sub {
+    margin: 18px 0 8px;
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+.acct-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.acct-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.acct-item strong { display: block; }
+.acct-item small { color: var(--text-muted); }
+.acct-item-ready { border-color: var(--success); }               /* livre prêt à être retiré */
+.acct-item-late { border-color: rgba(227, 0, 15, 0.45); }         /* emprunt en retard */
+.acct-side { display: flex; align-items: center; gap: 8px; }
+.acct-empty { padding: 6px 2px; color: var(--text-muted); font-size: 0.9rem; }
