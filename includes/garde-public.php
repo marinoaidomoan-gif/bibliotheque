@@ -38,10 +38,11 @@ function garde_public(bool $complet = true): void
         return;
     }
 
-    // 3) Champ piège ("website") : invisible pour un humain, un robot le remplit.
-    //    On répond "ok" sans rien enregistrer : le robot ne sait pas qu'il a été repéré.
-    if (trim((string) ($_POST['website'] ?? '')) !== '') {
-        json_response(['ok' => true]);
+    // 3) Champ piège (name="trap_field_x7") : invisible et en lecture seule pour un humain, un robot le remplit.
+    //    On répond par une erreur EXPLICITE (et non par un faux "ok") : si un navigateur le remplissait par
+    //    erreur, la personne ne croirait pas avoir réussi alors que rien n'a été enregistré.
+    if (trim((string) ($_POST['trap_field_x7'] ?? '')) !== '') {
+        json_response(['ok' => false, 'error' => 'form.err.spam'], 422);
     }
 
     // 4) Délai minimal : la page doit avoir été chargée il y a au moins 2 secondes
