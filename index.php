@@ -320,7 +320,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
 
                 <!-- Champ piège : invisible pour les humains, les robots le remplissent -->
                 <div class="hp" aria-hidden="true">
-                    <label>Ne pas remplir <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                    <label>Ne pas remplir <input type="text" name="trap_field_x7" tabindex="-1" autocomplete="off" readonly></label>
                 </div>
 
                 <div class="lv-fields pub-hide">
@@ -378,7 +378,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                 <div class="alert alert-danger js-error" role="alert" hidden></div>
 
                 <div class="hp" aria-hidden="true">
-                    <label>Ne pas remplir <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                    <label>Ne pas remplir <input type="text" name="trap_field_x7" tabindex="-1" autocomplete="off" readonly></label>
                 </div>
 
                 <div class="lv-fields">
@@ -426,7 +426,7 @@ $hasLogo  = is_file(__DIR__ . '/' . $logoFile);
                 <div class="alert alert-danger js-error" role="alert" hidden></div>
 
                 <div class="hp" aria-hidden="true">
-                    <label>Ne pas remplir <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                    <label>Ne pas remplir <input type="text" name="trap_field_x7" tabindex="-1" autocomplete="off" readonly></label>
                 </div>
             </div>
 
