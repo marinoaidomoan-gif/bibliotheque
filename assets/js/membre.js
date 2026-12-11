@@ -10,6 +10,9 @@
    Les messages d'erreur renvoyés par le serveur sont des CLÉS de traduction :
    ils s'affichent dans la langue choisie et se retraduisent si on la change
    (attributs data-i18n et data-i18n-vars lus par app.js).
+
+   Règle importante : le site n'affiche "connecté" QUE si le serveur a renvoyé
+   un membre réel. Sinon on montre une erreur (et le détail dans la console, F12).
    ============================================================ */
 (function () {
     'use strict';
@@ -73,7 +76,8 @@
 
     const etat = {
         connecte: !!boutonMembre && !boutonMembre.hidden,
-        livre: null   // livre que le visiteur voulait réserver avant de se connecter
+        livre: null,    // livre que le visiteur voulait réserver avant de se connecter
+        courant: null   // livre dont la fenêtre de réservation est ouverte
     };
 
     function premierMot(nom) { return (nom || '').trim().split(/\s+/)[0] || ''; }
@@ -153,13 +157,17 @@
 
     /* ------------------------------------------------------------
        3. FORMULAIRES
-       brancher(form, url, auSucces) : envoie le formulaire avec fetch().
-       auSucces(reponse) renvoie false si on ne doit PAS afficher le message de succès
-       du formulaire (par exemple quand on passe directement à la fenêtre suivante).
+       brancher(form, url, options) : envoie le formulaire avec fetch().
+         options.exigerMembre : la réponse doit contenir le membre (inscription, connexion),
+                                sinon on affiche une erreur au lieu de "connecté"
+         options.auSucces(reponse, form) : appelée en cas de succès ; renvoie false pour ne PAS
+                                afficher le message de succès du formulaire
        ------------------------------------------------------------ */
-    function brancher(form, url, auSucces) {
+    function brancher(form, url, options) {
         if (!form) { return; }
         const zoneErreur = form.querySelector('.js-error');
+        const exigerMembre = !!(options && options.exigerMembre);
+        const auSucces = (options && options.auSucces) || function () {};
 
         form.addEventListener('submit', async function (e) {
             e.preventDefault();
@@ -176,22 +184,52 @@
                     headers: { Accept: 'application/json' },
                     credentials: 'same-origin'
                 });
-                try { reponse = await res.json(); } catch (err) { reponse = null; }
-                if (!reponse) { reponse = { ok: false, error: 'form.err.server' }; }
+                let texte = '';
+                try { texte = await res.text(); reponse = JSON.parse(texte); } catch (err) { reponse = null; }
+                if (!reponse) {
+                    // Le serveur n'a pas répondu en JSON (erreur PHP ?) : le détail est dans la console (F12)
+                    console.error('[membre] Réponse inattendue de ' + url + ' (HTTP ' + res.status + ') :', texte.slice(0, 400));
+                    reponse = { ok: false, error: 'form.err.server' };
+                }
             } catch (err) {
                 reponse = { ok: false, error: 'form.err.network' };   // pas de connexion
             } finally {
                 bouton.disabled = false;
             }
 
+            // Inscription / connexion : sans membre dans la réponse, on ne prétend PAS être connecté
+            if (reponse.ok && exigerMembre && !(reponse.membre && reponse.membre.nom)) {
+                console.error('[membre] Réponse sans membre :', url, reponse);
+                reponse = { ok: false, error: 'form.err.server' };
+            }
+
             if (reponse.ok) {
                 if (auSucces(reponse, form) !== false) { form.classList.add('is-done'); }
-            } else {
-                // Session expirée : on repasse le menu en mode "visiteur"
-                if (reponse.error === 'res.err.login') { majDeconnecte(); }
-                afficher(zoneErreur, reponse.error || 'form.err.server', reponse.vars);
+                return;
             }
+
+            // Session expirée pendant une réservation : on repasse en mode visiteur et on propose de se reconnecter
+            if (reponse.error === 'res.err.login') {
+                majDeconnecte();
+                if (form.id === 'reserve-form' && etat.courant) {
+                    demanderConnexion(etat.courant, 'res.err.login');
+                    return;
+                }
+            }
+            afficher(zoneErreur, reponse.error || 'form.err.server', reponse.vars);
         });
+    }
+
+    // Ouvre la fenêtre de connexion pour réserver un livre (éventuellement avec un message d'erreur)
+    function demanderConnexion(livre, cleErreur) {
+        etat.livre = livre;
+        const dialogue = document.getElementById('login-dialog');
+        const ouverte = document.querySelector('dialog[open]');
+        if (ouverte) { ouverte.close(); }
+
+        afficher(dialogue.querySelector('.js-pending'), 'member.login_pending', { titre: livre.titre });
+        if (cleErreur) { afficher(dialogue.querySelector('.js-error'), cleErreur); }
+        ouvrir(dialogue);
     }
 
     // Après une connexion ou une inscription réussie :
@@ -215,22 +253,30 @@
         return false;
     }
 
-    brancher(document.getElementById('signup-form'), API.inscription, function (rep, form) {
-        majConnecte(rep.membre && rep.membre.nom);
-        return apresConnexion(form, true);
+    brancher(document.getElementById('signup-form'), API.inscription, {
+        exigerMembre: true,
+        auSucces: function (rep, form) {
+            majConnecte(rep.membre.nom);
+            return apresConnexion(form, true);
+        }
     });
 
-    brancher(document.getElementById('login-form'), API.connexion, function (rep, form) {
-        majConnecte(rep.membre && rep.membre.nom);
-        return apresConnexion(form, false);
+    brancher(document.getElementById('login-form'), API.connexion, {
+        exigerMembre: true,
+        auSucces: function (rep, form) {
+            majConnecte(rep.membre.nom);
+            return apresConnexion(form, false);
+        }
     });
 
     const formReservation = document.getElementById('reserve-form');
     const zoneSucces = document.getElementById('reserve-ok');
-    brancher(formReservation, API.reserver, function (rep) {
-        if (rep.position) { afficher(zoneSucces, 'res.ok', { n: rep.position }); }
-        else { afficher(zoneSucces, 'res.ok_plain'); }
-        return true;
+    brancher(formReservation, API.reserver, {
+        auSucces: function (rep) {
+            if (rep.position) { afficher(zoneSucces, 'res.ok', { n: rep.position }); }
+            else { afficher(zoneSucces, 'res.ok_plain'); }
+            return true;
+        }
     });
 
     /* ------------------------------------------------------------
@@ -292,10 +338,14 @@
         try {
             const res = await fetch(API.espace, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
 
-            // Session expirée : le visiteur n'est plus connecté
+            // Le serveur ne te reconnaît pas (session expirée) : on repasse en visiteur
+            // et on ouvre la connexion avec un message, au lieu de fermer la fenêtre sans rien dire
             if (res.status === 401) {
                 majDeconnecte();
                 dialogCompte.close();
+                const dialogueConnexion = document.getElementById('login-dialog');
+                afficher(dialogueConnexion.querySelector('.js-error'), 'res.err.login');
+                ouvrir(dialogueConnexion);
                 return;
             }
             const d = await res.json();
@@ -308,6 +358,7 @@
             remplir(listeRes, d.reservations.map(ligneReservation), 'acct.no_res');
             remplir(listeEmp, d.emprunts.map(ligneEmprunt), 'acct.no_loans');
         } catch (err) {
+            console.error('[membre] Mon espace :', err);
             afficher(zoneErreurCompte, 'form.err.network');
         }
     }
@@ -367,6 +418,7 @@
        ------------------------------------------------------------ */
     function ouvrirReservation(livre) {
         if (!formReservation) { return; }
+        etat.courant = livre;
         formReservation.classList.remove('is-done');
         formReservation.querySelectorAll('.js-error').forEach(masquer);
         formReservation.elements.id_livre.value = String(livre.id);
@@ -381,11 +433,8 @@
             ouvrirReservation(livre);
             return;
         }
-        // Pas connecté : on mémorise le livre, on ouvre la connexion, et la réservation continuera après
-        etat.livre = livre;
-        const dialogueConnexion = document.getElementById('login-dialog');
-        afficher(dialogueConnexion.querySelector('.js-pending'), 'member.login_pending', { titre: livre.titre });
-        ouvrir(dialogueConnexion);
+        // Pas connecté : on ouvre la connexion, et la réservation continuera après
+        demanderConnexion(livre);
     }
 
     // Exposé pour catalogue.js
