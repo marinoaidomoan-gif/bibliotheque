@@ -88,13 +88,20 @@ CREATE TABLE reservations (
 -- Vue pratique : chaque livre avec son nombre d'exemplaires disponibles
 -- (utilisée par api/livres.php et le tableau de bord)
 -- ------------------------------------------------------------
-CREATE VIEW v_livres AS
+CREATE OR REPLACE VIEW v_livres AS
 SELECT
     l.*,
     (SELECT COUNT(*) FROM emprunts e
       WHERE e.id_livre = l.id AND e.date_retour IS NULL)                  AS nb_empruntes,
     CAST(l.stock AS SIGNED) - (SELECT COUNT(*) FROM emprunts e
-      WHERE e.id_livre = l.id AND e.date_retour IS NULL)                  AS disponibles
+      WHERE e.id_livre = l.id AND e.date_retour IS NULL)                  AS disponibles,
+    (SELECT COUNT(*) FROM reservations r
+      WHERE r.id_livre = l.id AND r.statut = 'en_attente')                AS reservees,
+    GREATEST(
+        CAST(l.stock AS SIGNED)
+        - (SELECT COUNT(*) FROM emprunts e WHERE e.id_livre = l.id AND e.date_retour IS NULL)
+        - (SELECT COUNT(*) FROM reservations r WHERE r.id_livre = l.id AND r.statut = 'en_attente'),
+        0)                                                                AS libres
 FROM livres l;
 
 -- ============================================================
