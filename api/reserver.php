@@ -2,12 +2,14 @@
 /**
  * api/reserver.php — Réservation d'un livre par le MEMBRE CONNECTÉ (réponse JSON)
  *
- * POST : id_livre, csrf, website (champ piège)
- * Réponse : { "ok": true, "position": 2 }  ou  { "ok": false, "error": "<clé de traduction>" }
+ * POST : id_livre, csrf, trap_field_x7 (champ piège)
+ * Réponse : { "ok": true, "position": 2, "pret": true }  ou  { "ok": false, "error": "<clé de traduction>" }
  *
  * Règles :
  *  - il faut être connecté (sinon erreur 401 : le site ouvre la fenêtre de connexion)
- *  - on ne réserve que si TOUS les exemplaires sont empruntés (sinon : "venez l'emprunter")
+ *  - on peut réserver N'IMPORTE QUEL livre :
+ *      * s'il reste un exemplaire en rayon non réservé, il est MIS DE CÔTÉ ("pret": true) ;
+ *      * sinon on rejoint la FILE D'ATTENTE du livre
  *  - une seule réservation en attente par livre et par membre, 3 en attente au maximum par membre
  *  - impossible de réserver un livre qu'on a déjà en cours d'emprunt
  */
@@ -81,12 +83,10 @@ try {
         $abandonner('res.err.login', 401);
     }
 
-    // Livre encore disponible ? Alors inutile de réserver
+    // Exemplaires présents en rayon (non empruntés)
     $s = $pdo->prepare('SELECT COUNT(*) FROM emprunts WHERE id_livre = :id AND date_retour IS NULL');
     $s->execute([':id' => $idLivre]);
-    if ((int) $stock - (int) $s->fetchColumn() > 0) {
-        $abandonner('res.err.available', 409);
-    }
+    $enRayon = max(0, (int) $stock - (int) $s->fetchColumn());
 
     // Le membre a-t-il déjà ce livre en main ?
     $s = $pdo->prepare('SELECT COUNT(*) FROM emprunts
@@ -121,14 +121,16 @@ try {
         ]);
     $idReservation = (int) $pdo->lastInsertId();
 
-    // Position dans la file : nombre de réservations en attente pour ce livre, la sienne comprise
+    // Rang dans la file : nombre de réservations en attente pour ce livre, la sienne comprise
     $s = $pdo->prepare("SELECT COUNT(*) FROM reservations
                         WHERE id_livre = :livre AND statut = 'en_attente' AND id <= :id");
     $s->execute([':livre' => $idLivre, ':id' => $idReservation]);
     $position = (int) $s->fetchColumn();
 
     $pdo->commit();
-    json_response(['ok' => true, 'position' => $position]);
+
+    // "pret" : un exemplaire en rayon est mis de côté pour ce membre (son rang ne dépasse pas les exemplaires en rayon)
+    json_response(['ok' => true, 'position' => $position, 'pret' => $position <= $enRayon]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
