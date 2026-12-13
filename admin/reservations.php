@@ -85,12 +85,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $avant = (int) $s->fetchColumn();
 
                 // Quelle règle est violée, s'il y en a une ? [clé de traduction, texte français]
+                $libres = (int) $stock - $nonRendus;   // exemplaires en rayon
                 $refus = null;
                 if ($stock === false || $statut !== 'en_attente') {
                     $refus = ['rs.err.gone', "Cette réservation n'existe plus ou a déjà été traitée."];
-                } elseif ((int) $stock - $nonRendus <= 0) {
+                } elseif ($libres <= 0) {
                     $refus = ['rs.err.unavailable', "Ce livre n'est pas encore disponible : aucun exemplaire n'a été rendu."];
-                } elseif ($avant > 0) {
+                } elseif ($avant >= $libres) {
+                    // Il y a autant (ou plus) de réservations plus anciennes que d'exemplaires en rayon : ce n'est pas son tour
                     $refus = ['rs.err.not_first', 'Une réservation plus ancienne doit être honorée en premier pour ce livre.'];
                 }
 
@@ -140,15 +142,14 @@ foreach ($pdo->query('SELECT statut, COUNT(*) AS n FROM reservations GROUP BY st
 }
 $nbTotal = array_sum($compteurs);
 
-// Réservations "prêtes à honorer" : en attente, première de la file, et livre revenu
+// Réservations "prêtes à honorer" : en attente et assez d'exemplaires en rayon pour son rang
 $nbPretes = (int) $pdo->query(
     "SELECT COUNT(*)
      FROM reservations r
      JOIN v_livres l ON l.id = r.id_livre
      WHERE r.statut = 'en_attente'
-       AND l.disponibles > 0
-       AND NOT EXISTS (SELECT 1 FROM reservations r2
-                       WHERE r2.id_livre = r.id_livre AND r2.statut = 'en_attente' AND r2.id < r.id)"
+       AND (SELECT COUNT(*) FROM reservations r2
+            WHERE r2.id_livre = r.id_livre AND r2.statut = 'en_attente' AND r2.id < r.id) < l.disponibles"
 )->fetchColumn();
 
 // Filtre du tableau : ?statut=attente | honorees | annulees | toutes (par défaut : en attente)
@@ -280,7 +281,7 @@ render_flash();   // messages "Emprunt créé", etc.
                 $enAttente = $r['statut'] === 'en_attente';
                 $rang      = (int) $r['rang'];
                 $dispo     = max(0, (int) $r['disponibles']);
-                $pret      = $enAttente && $rang === 1 && $dispo > 0;   // peut être honorée maintenant
+                $pret      = $enAttente && $rang <= $dispo;   // un exemplaire en rayon est à lui : peut être honorée maintenant
 
                 // Badge de statut : [classe, clé de traduction, texte français, variables]
                 if ($r['statut'] === 'honoree') {
@@ -289,7 +290,7 @@ render_flash();   // messages "Emprunt créé", etc.
                     $badge = ['badge-no', 'rs.st.cancelled', 'Annulée', []];
                 } elseif ($pret) {
                     $badge = ['badge-ok', 'rs.st.ready', 'À honorer', []];
-                } elseif ($rang === 1) {
+                } elseif ($rang - $dispo === 1) {
                     $badge = ['badge-run', 'rs.st.waiting', 'En attente du retour', []];
                 } else {
                     $badge = ['badge-run', 'rs.st.queue', 'File n°' . $rang, ['n' => $rang]];
