@@ -76,8 +76,8 @@ try {
     }
 
     if ($disponible) {
-        // "disponibles" est calculé par la vue v_livres : stock - emprunts non rendus
-        $where[] = 'l.disponibles > 0';
+        // "libres" (vue v_livres) : exemplaires ni empruntés ni mis de côté pour une réservation
+        $where[] = 'l.libres > 0';
     }
 
     $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
@@ -94,7 +94,8 @@ try {
     // -----------------------------------------------------------------------
     $sql = "
         SELECT l.id, l.titre, l.auteur, l.categorie, l.annee,
-               l.stock, l.couverture, l.resume, l.disponibles
+               l.stock, l.couverture, l.resume,
+               l.libres, l.disponibles AS physiques
         FROM v_livres l
         $whereSql
         ORDER BY l.titre ASC
@@ -113,7 +114,8 @@ try {
     // 5) Mise en forme : on renvoie des types propres (int, bool, null)
     // -----------------------------------------------------------------------
     $livres = array_map(static function (array $row): array {
-        $disponibles = max(0, (int) $row['disponibles']);   // jamais négatif
+        $libres    = max(0, (int) $row['libres']);      // exemplaires que n'importe qui peut emprunter
+        $physiques = max(0, (int) $row['physiques']);   // exemplaires présents en rayon (même mis de côté)
 
         // URL de la couverture (basename() empêche toute tentative de "../")
         $couverture = ($row['couverture'] !== null && $row['couverture'] !== '')
@@ -127,8 +129,10 @@ try {
             'categorie'      => $row['categorie'],
             'annee'          => $row['annee'] !== null ? (int) $row['annee'] : null,
             'stock'          => (int) $row['stock'],
-            'disponibles'    => $disponibles,
-            'disponible'     => $disponibles > 0,
+            'disponibles'    => $libres,
+            'disponible'     => $libres > 0,
+            // "reserve" : il reste des exemplaires en rayon, mais tous sont mis de côté pour des réservations
+            'reserve'        => $libres === 0 && $physiques > 0,
             'couverture_url' => $couverture,
             'resume'         => $row['resume'],
         ];
