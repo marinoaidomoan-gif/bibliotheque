@@ -74,9 +74,8 @@ try {
             'titre'  => (string) $r['titre'],
             'auteur' => (string) $r['auteur'],
             'rang'   => $rang,
-            // "pret" : le livre est revenu et c'est son tour → il peut le retirer à l'accueil
-            'pret'   => $rang === 1 && (int) $r['disponibles'] > 0,
-        ];
+            // "pret" : un exemplaire en rayon est à lui (son rang ne dépasse pas les exemplaires en rayon)
+            'pret'   => $rang <= max(0, (int) $r['disponibles']),       ];
     }, $s->fetchAll());
 
     // Emprunts en cours (non rendus)
