@@ -104,6 +104,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $s->execute([':id' => $idLivre]);
                 $nonRendus = (int) $s->fetchColumn();
 
+                // Réservations en attente : elles gardent des exemplaires de côté
+                $s = $pdo->prepare("SELECT COUNT(*) FROM reservations WHERE id_livre = :id AND statut = 'en_attente'");
+                $s->execute([':id' => $idLivre]);
+                $reservees = (int) $s->fetchColumn();
+
                 // Règle métier : quelle erreur éventuelle ?
                 $erreurMetier = null;
                 if ($stock === false) {
@@ -112,6 +117,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $erreurMetier = erreur('ep.err.member_notfound', 'Membre introuvable.');
                 } elseif ((int) $stock - $nonRendus <= 0) {
                     $erreurMetier = erreur('ep.err.unavailable', "Ce livre n'est plus disponible : tous les exemplaires sont empruntés.");
+                } elseif ((int) $stock - $nonRendus - $reservees <= 0) {
+                    $erreurMetier = erreur('ep.err.held', "Les exemplaires restants sont mis de côté pour des réservations : utilisez la page Réservations.");
                 }
 
                 if ($erreurMetier !== null) {
@@ -215,10 +222,9 @@ $s->execute($params);
 $emprunts = $s->fetchAll();
 $nb = count($emprunts);
 
-// ----- Listes déroulantes du formulaire -----
-// disponibles = stock - emprunts non rendus (calculé par la vue v_livres)
+// Livres empruntables sans toucher aux exemplaires mis de côté : "libres" = en rayon - réservations en attente
 $livresDispo = $pdo->query(
-    'SELECT id, titre, auteur, stock, disponibles FROM v_livres WHERE disponibles > 0 ORDER BY titre ASC'
+    'SELECT id, titre, auteur, stock, libres AS disponibles FROM v_livres WHERE libres > 0 ORDER BY titre ASC'
 )->fetchAll();
 $membres = $pdo->query('SELECT id, nom FROM membres ORDER BY nom ASC')->fetchAll();
 
