@@ -412,7 +412,16 @@
             'acct.cancel': 'Annuler',
             'acct.confirm_cancel': 'Annuler cette réservation ? Vous perdrez votre place dans la file d’attente.',
             'acct.logout': 'Se déconnecter',
-            'acct.err.gone': 'Cette réservation n’existe plus ou a déjà été traitée.'
+            'acct.err.gone': 'Cette réservation n’existe plus ou a déjà été traitée.',
+
+            'book.held': 'Réservé',
+            'book.reserve_free': 'Réserver un exemplaire',
+            'book.hint': 'Ce livre est disponible : présentez-vous à l’accueil pour l’emprunter, ou réservez-le pour qu’un exemplaire soit mis de côté à votre nom.',
+            'book.hint_reserve': 'Aucun exemplaire n’est libre pour le moment (empruntés ou mis de côté). Réservez-le : vous serez placé dans la file d’attente et pourrez le retirer à l’accueil dès qu’un exemplaire sera disponible.',
+            'res.intro_free': '« {titre} » est disponible. Confirmez pour qu’un exemplaire soit mis de côté à votre nom : venez le retirer à l’accueil de la bibliothèque.',
+            'res.intro': 'Aucun exemplaire de « {titre} » n’est libre pour le moment. Confirmez pour rejoindre la file d’attente : le livre vous sera remis à l’accueil dès qu’un exemplaire sera disponible.',
+            'res.ok_ready': 'Réservation enregistrée ! Un exemplaire est mis de côté pour vous : venez le retirer à l’accueil de la bibliothèque.',
+            'ep.err.held': 'Les exemplaires restants sont mis de côté pour des réservations : utilisez la page Réservations.'
         },
         en: {
             'nav.catalogue': 'Catalogue',
@@ -787,7 +796,16 @@
             'acct.cancel': 'Cancel',
             'acct.confirm_cancel': 'Cancel this reservation? You will lose your place in the waiting list.',
             'acct.logout': 'Log out',
-            'acct.err.gone': 'This reservation no longer exists or has already been processed.'
+            'acct.err.gone': 'This reservation no longer exists or has already been processed.',
+
+            'book.held': 'Reserved',
+            'book.reserve_free': 'Reserve a copy',
+            'book.hint': 'This book is available: visit the library desk to borrow it, or reserve it so that a copy is set aside in your name.',
+            'book.hint_reserve': 'No copy is free right now (borrowed or set aside). Reserve it: you will join the waiting list and can pick it up at the desk as soon as a copy is available.',
+            'res.intro_free': '“{titre}” is available. Confirm to have a copy set aside in your name: pick it up at the library desk.',
+            'res.intro': 'No copy of “{titre}” is free right now. Confirm to join the waiting list: the book will be handed to you at the desk as soon as a copy is available.',
+            'res.ok_ready': 'Reservation recorded! A copy is set aside for you: pick it up at the library desk.',
+            'ep.err.held': 'The remaining copies are set aside for reservations: use the Reservations page.'
         }
     };
 

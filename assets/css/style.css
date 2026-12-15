@@ -482,6 +482,9 @@ nav .logo img {
     z-index: 2;
 }
 
+/* Pastille "Réservé" sur une couverture (même fond clair que Disponible / Emprunté) */
+.book-cover .badge-run { color: #B8470A; }
+
 /* Chargement : cartes "squelette" qui brillent pendant le fetch */
 .skeleton {
     background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
