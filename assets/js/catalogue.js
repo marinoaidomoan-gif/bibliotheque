@@ -128,11 +128,17 @@
         // Pastille de disponibilité en haut à droite (cartes de la grille seulement).
         // data-i18n : app.js la retraduit tout seul quand on change de langue.
         if (!grande) {
-            const cle = book.disponible ? 'book.available' : 'book.unavailable';
-            const badge = elT('span', book.disponible ? 'badge badge-ok' : 'badge badge-no', cle);
-            cover.appendChild(badge);
+            const st = statutLivre(book);
+            cover.appendChild(elT('span', st.classe, st.cle));
         }
         return cover;
+
+        // Statut d'un livre : disponible, réservé (les exemplaires restants sont mis de côté) ou emprunté
+        function statutLivre(book) {
+            if (book.disponible) { return { cle: 'book.available', classe: 'badge badge-ok' }; }
+            if (book.reserve) { return { cle: 'book.held', classe: 'badge badge-run' }; }
+            return { cle: 'book.unavailable', classe: 'badge badge-no' };
+        }
     }
 
     /* ------------------------------------------------------------
@@ -301,8 +307,8 @@
 
         // Disponibilité : pastille + "1 sur 3 exemplaire(s) disponible(s)"
         const statut = el('div', 'modal-status');
-        const cleStatut = book.disponible ? 'book.available' : 'book.unavailable';
-        statut.appendChild(elT('span', book.disponible ? 'badge badge-ok' : 'badge badge-no', cleStatut));
+        const st = statutLivre(book);
+        statut.appendChild(elT('span', st.classe, st.cle));
         const copies = el('span', 'text-muted');
         const majCopies = () => {
             copies.textContent = t('book.copies', { d: book.disponibles, s: book.stock });
@@ -327,9 +333,9 @@
         const actions = el('div', 'modal-actions modal-actions-start');
 
         // Livre emprunté : bouton principal "Réserver ce livre" (fenêtre fournie par membre.js)
-        const peutReserver = !book.disponible && window.Biblio && typeof window.Biblio.reserver === 'function';
+        const peutReserver = window.Biblio && typeof window.Biblio.reserver === 'function';
         if (peutReserver) {
-            const reserver = elT('button', 'btn btn-primary', 'book.reserve');
+            const reserver = elT('button', 'btn btn-primary', book.disponible ? 'book.reserve_free' : 'book.reserve');
             reserver.type = 'button';
             actions.appendChild(reserver);
             // On ferme d'abord cette fenêtre, puis on ouvre celle de la réservation
