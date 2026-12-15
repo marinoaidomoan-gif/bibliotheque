@@ -273,7 +273,8 @@
     const zoneSucces = document.getElementById('reserve-ok');
     brancher(formReservation, API.reserver, {
         auSucces: function (rep) {
-            if (rep.position) { afficher(zoneSucces, 'res.ok', { n: rep.position }); }
+            if (rep.pret) { afficher(zoneSucces, 'res.ok_ready'); }                           // exemplaire mis de côté
+            else if (rep.position) { afficher(zoneSucces, 'res.ok', { n: rep.position }); }   // file d'attente
             else { afficher(zoneSucces, 'res.ok_plain'); }
             return true;
         }
@@ -423,8 +424,8 @@
         formReservation.querySelectorAll('.js-error').forEach(masquer);
         formReservation.elements.id_livre.value = String(livre.id);
 
-        // Phrase d'introduction avec le titre du livre (retraduite si la langue change)
-        afficher(document.getElementById('reserve-intro'), 'res.intro', { titre: livre.titre });
+        // Phrase d'introduction avec le titre du livre : livre disponible → mis de côté, sinon file d'attente
+        afficher(document.getElementById('reserve-intro'), livre.disponible ? 'res.intro_free' : 'res.intro', { titre: livre.titre });
         ouvrir(document.getElementById('reserve-dialog'));
     }
 
