@@ -1,10 +1,10 @@
 -- ============================================================
 -- Bibliothèque UATM GASA Formation — schéma + données de test
--- MySQL 8.0.16+ / MariaDB 10.4+ — encodage utf8mb4
+-- Compatible MySQL 5.7+ / MariaDB 10.2+ — encodage utf8mb4
 -- ============================================================
 
---Pour une reinitialisation de la base de données décommenter la ligne suivante:
---DROP DATABASE IF EXISTS bibliotheque;
+-- Pour une réinitialisation COMPLÈTE (supprime toutes les données !), décommente la ligne suivante.
+-- DROP DATABASE IF EXISTS bibliotheque;
 CREATE DATABASE bibliotheque CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE bibliotheque;
 
@@ -22,7 +22,7 @@ CREATE TABLE admins (
 -- ------------------------------------------------------------
 -- Livres
 -- stock = NOMBRE TOTAL d'exemplaires (il ne bouge pas à chaque emprunt).
--- Disponibilité = stock - nombre d'emprunts non rendus (date_retour IS NULL).
+-- La disponibilité est calculée par la vue v_livres (plus bas).
 -- ------------------------------------------------------------
 CREATE TABLE livres (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -34,7 +34,7 @@ CREATE TABLE livres (
     couverture  VARCHAR(255)  NULL,           -- nom du fichier image (renommé aléatoirement à l'upload)
     resume      TEXT          NULL,
     created_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_livres_titre (titre),
+    INDEX idx_livres_titre (titre(191)),      -- (191) : évite l'erreur "clé trop longue" avec utf8mb4 sur les serveurs configurés à l'ancienne
     INDEX idx_livres_categorie (categorie)
 ) ENGINE=InnoDB;
 
@@ -51,27 +51,27 @@ CREATE TABLE membres (
 
 -- ------------------------------------------------------------
 -- Emprunts
--- date_retour NULL = livre non rendu (emprunt en cours)
--- En retard = (date_retour IS NULL AND date_prevue < CURDATE())
---             OU date_retour > date_prevue
+-- date_emprunt est toujours fournie par PHP (date du jour) : MySQL 5.7 n'accepte pas DEFAULT (CURRENT_DATE).
+-- date_retour NULL = livre non rendu (emprunt en cours).
+-- En retard = non rendu ET date_prevue dépassée, ou rendu après date_prevue.
 -- ------------------------------------------------------------
 CREATE TABLE emprunts (
     id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     id_livre        INT UNSIGNED NOT NULL,
     id_membre       INT UNSIGNED NOT NULL,
-    date_emprunt    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_emprunt    DATE NOT NULL,
     date_prevue     DATE NOT NULL,
     date_retour     DATE NULL,
-    -- RESTRICT : impossible de supprimer un livre/membre qui a des emprunts
+    -- RESTRICT : impossible de supprimer un livre ou un membre qui a des emprunts
     CONSTRAINT fk_emprunts_livre  FOREIGN KEY (id_livre)  REFERENCES livres(id)  ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_emprunts_membre FOREIGN KEY (id_membre) REFERENCES membres(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     INDEX idx_emprunts_retour (date_retour),
     INDEX idx_emprunts_prevue (date_prevue)
 ) ENGINE=InnoDB;
 
-
 -- ------------------------------------------------------------
--- Réservations (bonus)
+-- Réservations (bonus du sujet)
+-- Une réservation en attente met de côté un exemplaire en rayon, ou place le membre dans la file d'attente.
 -- ------------------------------------------------------------
 CREATE TABLE reservations (
     id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -85,8 +85,14 @@ CREATE TABLE reservations (
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
--- Vue pratique : chaque livre avec son nombre d'exemplaires disponibles
--- (utilisée par api/livres.php et le tableau de bord)
+-- Vue : chaque livre avec ses exemplaires empruntés, en rayon, réservés et libres
+-- (utilisée par api/livres.php, les pages admin et le tableau de bord)
+--   nb_empruntes = exemplaires sortis (emprunts non rendus)
+--   disponibles  = exemplaires en rayon (stock - emprunts non rendus)
+--   reservees    = réservations en attente
+--   libres       = exemplaires que n'importe qui peut emprunter (en rayon et non réservés)
+-- CAST AS SIGNED : évite une erreur si un résultat est négatif.
+-- La table reservations doit exister AVANT cette vue.
 -- ------------------------------------------------------------
 CREATE OR REPLACE VIEW v_livres AS
 SELECT
@@ -109,7 +115,7 @@ FROM livres l;
 -- ============================================================
 
 -- Compte administrateur : admin@test.com / password123
--- (le hash ci-dessous est un vrai hash bcrypt de "password123", compatible password_verify())
+-- (le hash ci-dessous est un vrai hash bcrypt de "password123", compatible password_verify)
 INSERT INTO admins (nom, email, mot_de_passe) VALUES
 ('Marino', 'admin@test.com',
  '$2y$10$9F/0SQbAalJeLdqvYMBjFOlrhXJs5qfR1hTq6eykNjWOctxOBI3tO');
@@ -129,10 +135,16 @@ INSERT INTO membres (nom, email, telephone) VALUES
 ('Jean Dossou',    'jean.dossou@test.com',    '+22997000003'),
 ('Fatou Sanni',    'fatou.sanni@test.com',    '+22997000004');
 
--- Emprunts de test (dates relatives à aujourd'hui, donc les retards restent des retards)
+-- Emprunts de test (dates relatives à aujourd'hui : les retards restent des retards)
 INSERT INTO emprunts (id_livre, id_membre, date_emprunt, date_prevue, date_retour) VALUES
 (1, 1, DATE_SUB(CURDATE(), INTERVAL 30 DAY), DATE_SUB(CURDATE(), INTERVAL 16 DAY), NULL),                                  -- en RETARD
 (2, 2, DATE_SUB(CURDATE(), INTERVAL 5  DAY), DATE_ADD(CURDATE(), INTERVAL 9  DAY), NULL),                                  -- en cours
-(3, 4, DATE_SUB(CURDATE(), INTERVAL 10 DAY), DATE_ADD(CURDATE(), INTERVAL 4  DAY), NULL),                                  -- en cours (livre 3 : stock 1 => plus disponible)
+(3, 4, DATE_SUB(CURDATE(), INTERVAL 10 DAY), DATE_ADD(CURDATE(), INTERVAL 4  DAY), NULL),                                  -- en cours (Design Patterns : stock 1, donc plus aucun exemplaire en rayon)
 (4, 3, DATE_SUB(CURDATE(), INTERVAL 40 DAY), DATE_SUB(CURDATE(), INTERVAL 26 DAY), DATE_SUB(CURDATE(), INTERVAL 27 DAY)),   -- rendu à temps
 (1, 2, DATE_SUB(CURDATE(), INTERVAL 20 DAY), DATE_SUB(CURDATE(), INTERVAL 6  DAY), DATE_SUB(CURDATE(), INTERVAL 2  DAY));   -- rendu en retard
+
+-- Réservations de test : Design Patterns (1 exemplaire, déjà emprunté) a une file d'attente.
+-- Kossi est le premier de la file, Aïcha la deuxième.
+INSERT INTO reservations (id_livre, id_membre, date_reservation, statut) VALUES
+(3, 1, DATE_SUB(NOW(), INTERVAL 1 DAY),  'en_attente'),
+(3, 2, DATE_SUB(NOW(), INTERVAL 5 HOUR), 'en_attente');
